@@ -1,0 +1,46 @@
+name: 🚀 Pipeline CI/CD - Backend Despachos
+
+on:
+  push:
+    branches:
+      - deploy
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: ⬇️ Checkout del código
+      uses: actions/checkout@v4
+
+    - name: 🛠️ Configurar Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: 🔐 Iniciar sesión en Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: 📦 Construir y Publicar imagen Docker
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: ./Dockerfile
+        push: true
+        tags: ${{ secrets.DOCKERHUB_USERNAME }}/innovatech-back-despachos:latest
+
+    - name: 🌐 Desplegar actualización en AWS EC2
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.EC2_HOST }}
+        username: ${{ secrets.EC2_USERNAME }}
+        key: ${{ secrets.EC2_SSH_KEY }}
+        script: |
+          echo "🤖 Conectado a AWS EC2. Desplegando Back Despachos..."
+          docker login -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
+          docker pull ${{ secrets.DOCKERHUB_USERNAME }}/innovatech-back-despachos:latest
+          docker stop innovatech-back-despachos || true
+          docker rm innovatech-back-despachos || true
+          docker run -d --name innovatech-back-despachos -p 8082:8082 ${{ secrets.DOCKERHUB_USERNAME }}/innovatech-back-despachos:latest
+          echo "✨ Backend Despachos actualizado con éxito!"
